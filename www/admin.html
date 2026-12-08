@@ -120,7 +120,7 @@ $("loginF").onsubmit=async e=>{e.preventDefault();$("lErr").textContent="";$("lB
   }catch(err){$("lErr").textContent=err.message}finally{$("lBtn").disabled=false}};
 function logout(){TOKEN="";sessionStorage.removeItem("dj-admin");$("shell").classList.remove("on");$("loginV").style.display="";initLogin()}
 
-const VIEWS=[["dash","Tableau de bord"],["users","Utilisateurs"],["theme","Apparence et thèmes"],["tabs","Onglets, options, textes"],["demo","Démo et tarifs"],["release","Mises à jour"],["catalog","Catalogue"],["pays","Paiements"],["claude","Commande Claude"],["admins","Administrateurs"],["audit","Journal"]];
+const VIEWS=[["dash","Tableau de bord"],["users","Utilisateurs"],["theme","Apparence et thèmes"],["tabs","Onglets, options, textes"],["demo","Démo et tarifs"],["release","Mises à jour"],["catalog","Catalogue"],["pays","Paiements"],["claude","Commande Claude"],["admins","Administrateurs"],["events","Activité des utilisateurs"],["audit","Journal"]];
 async function enter(){
   const o=await api("admin/overview");ME=o.me;const c=await api("admin/config");CFG=structuredClone(c.data);CFGV=c.version;
   $("loginV").style.display="none";$("shell").classList.add("on");
@@ -253,11 +253,12 @@ V.release=async()=>{
   $("main").innerHTML=`<h2>Mises à jour</h2><p class="small">Publier une mise à jour l'envoie sur tous les téléphones : l'application se recharge seule et affiche une fenêtre d'aide avec vos explications.</p>
   <div class="card"><div class="f2"><label>Numéro de version<input id="rv" value="${esc(CFG.app_version)}" placeholder="1.2.0"></label><label>Titre de la fenêtre d'aide<input id="rt" value="${esc(r.title||"Nouveautés")}"></label></div>
   <label style="margin-top:10px">Explications (une ligne par nouveauté)<textarea id="rn" style="font-family:inherit;font-size:15px">${esc((r.notes||[]).join("\n"))}</textarea></label>
+  <label style="margin-top:10px">Politique de mise à jour<select id="rpol"><option value="auto" ${CFG.update_policy!=="prompt"?"selected":""}>Automatique : l'application se recharge seule</option><option value="prompt" ${CFG.update_policy==="prompt"?"selected":""}>Validée : l'utilisateur appuie sur « Mettre à jour »</option></select></label>
   <div class="bar"><button class="btn g" id="rpub">Publier la mise à jour</button><span class="small">Augmentez le numéro de version pour forcer le rechargement et la fenêtre d'aide.</span></div></div>
   <div class="card" style="margin-top:12px"><h3>Historique et retour arrière</h3><div class="scroll"><table><thead><tr><th>Config</th><th>Date</th><th>Par</th><th></th></tr></thead><tbody>${hist.map(h=>`<tr><td>v${h.version}</td><td>${dt(h.updated_at)}</td><td>${esc(h.updated_by)}</td><td>${h.version!==CFGV?`<button class="btn sm ghost" data-rb="${h.version}">Revenir à cette version</button>`:"en ligne"}</td></tr>`).join("")}</tbody></table></div></div>
   <div class="card" style="margin-top:12px"><h3>Ce qui se met à jour comment</h3><p class="small">Thèmes, textes, onglets, options, tarifs, catalogue et nouvelles versions de l'application web : immédiatement, sans réinstaller (Android, iPhone, Windows, Mac chargent l'application depuis le site). Un changement du code natif (nouvelle permission, nouvelle icône) demande une nouvelle version des installateurs sur GitHub.</p></div>`;
   $("rpub").onclick=async()=>{const v=$("rv").value.trim();if(!/^\d+\.\d+\.\d+$/.test(v)){toast("Version au format 1.2.0");return}
-    CFG.app_version=v;CFG.release={version:v,title:$("rt").value.trim()||"Nouveautés",notes:$("rn").value.split("\n").map(s=>s.trim()).filter(Boolean)};
+    CFG.app_version=v;CFG.update_policy=$("rpol").value;CFG.release={version:v,title:$("rt").value.trim()||"Nouveautés",notes:$("rn").value.split("\n").map(s=>s.trim()).filter(Boolean)};
     try{const x=await post("admin/config",{data:CFG,note:"release "+v});CFGV=x.version;DIRTY=false;toast("Mise à jour "+v+" publiée");show("release")}catch(e){toast(e.message)}};
   $("main").onclick=async e=>{const b=e.target.closest("[data-rb]");if(!b)return;try{await post("admin/config/rollback",{version:+b.dataset.rb});const c=await api("admin/config");CFG=c.data;CFGV=c.version;toast("Retour effectué");show("release")}catch(err){toast(err.message)}};
 };
@@ -279,19 +280,21 @@ V.catalog=async()=>{
 V.pays=async()=>{
   const rows=await api("admin/payments");
   $("main").innerHTML=`<h2>Paiements</h2><p class="small">Orange Money, MTN MoMo, Moov Money, Wave, carte. Chaque paiement n'active l'abonnement qu'une seule fois, même si l'opérateur notifie deux fois.</p>
-  <div class="scroll card"><table><thead><tr><th>Transaction</th><th>Montant</th><th>Moyen</th><th>Formule</th><th>Statut</th><th>Date</th><th></th></tr></thead><tbody>${rows.map(p=>`<tr><td><code>${esc(p.transaction_id)}</code></td><td class="price">${F(p.amount)}</td><td>${esc(p.method)}</td><td>${esc(p.plan)}</td><td><span class="pill ${p.status}">${esc(p.status)}</span>${p.applied?' <span class="small">droits activés</span>':""}</td><td class="small">${dt(p.created_at)}</td><td>${p.status==="pending"?`<button class="btn sm ghost" data-rc="${esc(p.transaction_id)}">Revérifier</button>`:""}</td></tr>`).join("")||`<tr><td colspan="7" class="small">Aucun paiement pour l'instant.</td></tr>`}</tbody></table></div>`;
-  $("main").onclick=async e=>{const b=e.target.closest("[data-rc]");if(!b)return;try{const r=await post("admin/payments/recheck",{transaction_id:b.dataset.rc});toast("Statut : "+r.status);show("pays")}catch(err){toast(err.message)}};
+  <div class="scroll card"><table><thead><tr><th>Transaction</th><th>Montant</th><th>Moyen</th><th>Formule</th><th>Statut</th><th>Date</th><th></th></tr></thead><tbody>${rows.map(p=>`<tr><td><code>${esc(p.transaction_id)}</code></td><td class="price">${F(p.amount)}</td><td>${esc(p.method)}</td><td>${esc(p.plan)}</td><td><span class="pill ${p.status}">${esc(p.status)}</span>${p.applied?' <span class="small">droits activés</span>':""}</td><td class="small">${dt(p.created_at)}</td><td>${p.status==="pending"?`<button class="btn sm ghost" data-rc="${esc(p.transaction_id)}">Revérifier</button>`:""}${p.status==="success"?`<button class="btn sm r" data-rf="${esc(p.transaction_id)}">Rembourser</button>`:""}</td></tr>`).join("")||`<tr><td colspan="7" class="small">Aucun paiement pour l'instant.</td></tr>`}</tbody></table></div>`;
+  $("main").onclick=async e=>{const f=e.target.closest("[data-rf]");if(f){if(f.dataset.ok!=="1"){f.dataset.ok="1";f.textContent="Confirmer le remboursement";return}try{await post("admin/payments/refund",{transaction_id:f.dataset.rf});toast("Marqué remboursé, jours retirés");show("pays")}catch(err){toast(err.message)}return}
+    const b=e.target.closest("[data-rc]");if(!b)return;try{const r=await post("admin/payments/recheck",{transaction_id:b.dataset.rc});toast("Statut : "+r.status);show("pays")}catch(err){toast(err.message)}};
 };
 
 V.claude=async()=>{
   const on=!!CFG.claude_command_enabled;
   $("main").innerHTML=`<h2>Commande Claude</h2><p class="small">Assistant pour le suivi des paiements et des abonnements. Il n'agit qu'avec des actions vérifiées : résumé des encaissements, détail ou revérification d'une transaction, anomalies, recherche d'utilisateur, renouvellement de démo. Il n'a ni accès direct à la base ni aux clés de paiement.</p>
-  <div class="card"><label class="sw">Commande Claude activée pour l'application<input type="checkbox" id="con" ${on?"checked":""}></label><p class="small">Le serveur vérifie aussi cet interrupteur avant chaque commande.</p></div>
+  <div class="card"><label class="sw">Commande Claude activée pour l'application<input type="checkbox" id="con" ${on?"checked":""}></label><label class="sw">Autorisée aussi pour le second administrateur<input type="checkbox" id="csec" ${CFG.claude_secondary_allowed!==false?"checked":""} ${ME.role==="SUPER_ADMIN"?"":"disabled"}></label><p class="small">Le serveur vérifie aussi ces interrupteurs avant chaque commande.</p></div>
   <div class="card" style="margin-top:12px;${on?"":"opacity:.5"}"><div class="chat" id="chat">${chatHist.length?"":'<div class="small">Exemples : « Résume les encaissements des 7 derniers jours », « Y a-t-il des paiements bloqués ? », « Revérifie DJ… »</div>'}</div>
   <form class="row" id="cf" style="margin-top:10px"><input id="cm" placeholder="> commande pour Claude" ${on?"":"disabled"} style="flex:1;font-family:ui-monospace,Consolas,monospace"><button class="btn" ${on?"":"disabled"}>Envoyer</button></form></div>`;
   const chat=$("chat");const addMsg=(t,me)=>{const d=document.createElement("div");d.className="msg"+(me?" me":"");d.textContent=t;chat.append(d);chat.scrollTop=chat.scrollHeight};
   chatHist.forEach(m=>typeof m.content==="string"&&addMsg(m.content,m.role==="user"));
   $("con").onchange=async e=>{CFG.claude_command_enabled=e.target.checked;try{const r=await post("admin/config",{data:CFG,note:"claude "+(e.target.checked?"on":"off")});CFGV=r.version;toast(e.target.checked?"Commande Claude activée":"Commande Claude désactivée");show("claude")}catch(err){toast(err.message)}};
+  $("csec").onchange=async e=>{CFG.claude_secondary_allowed=e.target.checked;try{const r=await post("admin/config",{data:CFG,note:"claude second admin "+(e.target.checked?"on":"off")});CFGV=r.version;toast("Enregistré")}catch(err){toast(err.message)}};
   $("cf").onsubmit=async e=>{e.preventDefault();const m=$("cm").value.trim();if(!m)return;$("cm").value="";addMsg(m,true);
     try{const r=await post("admin/claude",{message:m,history:chatHist});addMsg(r.reply+(r.tools.length?"\n\n[actions : "+r.tools.map(t=>t.outil).join(", ")+"]":""));chatHist.push({role:"user",content:m},{role:"assistant",content:r.reply});chatHist=chatHist.slice(-10)}catch(err){addMsg("Erreur : "+err.message)}};
 };
@@ -308,6 +311,10 @@ V.admins=async()=>{
   $("pf").onsubmit=async e=>{e.preventDefault();try{await post("admin/password",{current:$("p0").value,password:$("p1").value});toast("Mot de passe changé");e.target.reset()}catch(err){toast(err.message)}};
 };
 
+V.events=async()=>{
+  const rows=await api("admin/events");
+  $("main").innerHTML=`<h2>Activité des utilisateurs</h2><p class="small">Ouvertures, commandes et autres actions, y compris celles faites hors ligne et envoyées au retour du réseau.</p><div class="scroll card"><table><thead><tr><th>Date</th><th>Utilisateur</th><th>Action</th><th>Détails</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="small">${dt(r.at)}</td><td class="small">${esc(String(r.user_id).slice(0,8))}</td><td>${esc(r.type)}</td><td class="small"><code>${esc(r.data?JSON.stringify(r.data):"")}</code></td></tr>`).join("")||`<tr><td colspan="4" class="small">Aucune activité pour l'instant.</td></tr>`}</tbody></table></div>`;
+};
 V.audit=async()=>{
   const rows=await api("admin/audit");
   $("main").innerHTML=`<h2>Journal</h2><p class="small">Qui a modifié quoi et quand (200 dernières actions).</p><div class="scroll card"><table><thead><tr><th>Date</th><th>Par</th><th>Action</th><th>Détails</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="small">${dt(r.at)}</td><td>${esc(r.actor)}</td><td>${esc(r.action)}</td><td class="small"><code>${esc(r.details?JSON.stringify(r.details):"")}</code></td></tr>`).join("")}</tbody></table></div>`;
