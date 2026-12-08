@@ -65,6 +65,17 @@ create table if not exists payments (
 );
 create index if not exists payments_status on payments(status, created_at desc);
 
+-- Actions faites dans l'application (y compris hors ligne, synchronisées au retour du réseau)
+create table if not exists app_events (
+  id bigserial primary key,
+  user_id uuid references app_users(id) on delete cascade,
+  type text not null,
+  at timestamptz not null default now(),
+  data jsonb,
+  received_at timestamptz not null default now()
+);
+create index if not exists app_events_at on app_events(at desc);
+
 -- Journal d'audit : qui a modifié quoi et quand
 create table if not exists audit_logs (
   id bigserial primary key,
@@ -82,3 +93,4 @@ alter table app_config enable row level security;
 alter table app_config_history enable row level security;
 alter table payments enable row level security;
 alter table audit_logs enable row level security;
+alter table app_events enable row level security;
