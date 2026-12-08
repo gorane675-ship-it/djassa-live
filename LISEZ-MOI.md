@@ -95,6 +95,7 @@ Console : `https://votre-site.vercel.app/admin.html`
 | `ADMIN_SETUP_CODE` | un code à vous, pour créer l'administrateur général |
 | `SITE_URL` | adresse du site, ex. `https://djassa-live.vercel.app` |
 | `CINETPAY_APIKEY`, `CINETPAY_SITE_ID` | compte marchand CinetPay (Orange, MTN, Moov, Wave, carte) |
+| `CINETPAY_SECRET_KEY` | recommandé : clé secrète CinetPay, pour vérifier la signature des notifications de paiement |
 | `ANTHROPIC_API_KEY` | facultatif : commande Claude |
 | `CRON_SECRET` | facultatif : protège la vérification quotidienne |
 | `RESEND_API_KEY`, `ALERT_FROM` | facultatif : alertes e-mail (inactivité, relais du second admin) |
@@ -109,7 +110,10 @@ Console : `https://votre-site.vercel.app/admin.html`
 - Un paiement n'active l'abonnement qu'une fois, même si l'opérateur notifie deux fois ; chaque notification est revérifiée auprès de CinetPay.
 - Le second administrateur ne peut se connecter qu'après 7 jours sans activité de l'administrateur général ; alerte e-mail au 6e jour et au moment du relais ; tout est journalisé.
 - Mots de passe hachés (scrypt avec sel), jamais stockés en clair ; sessions signées valables 12 h.
-- Claude n'a accès qu'à des actions précises (résumé des encaissements, détail ou revérification d'un paiement, anomalies, recherche d'utilisateur, renouvellement de démo), jamais aux clés ni à la base directement, et seulement si l'interrupteur est activé.
+- Claude n'a accès qu'à des actions précises (résumé des encaissements, détail ou revérification d'un paiement, création d'un lien de paiement, anomalies, recherche d'utilisateur, renouvellement de démo), jamais aux clés ni à la base directement, seulement si l'interrupteur est activé, et pour le second administrateur seulement si vous l'autorisez.
+- Un paiement réussi peut être marqué « remboursé » depuis la console : les jours payés correspondants sont retirés.
+- Hors ligne, les actions faites dans l'application (ouvertures, commandes) sont gardées et envoyées au serveur au retour du réseau : voir « Activité des utilisateurs ».
+- Mises à jour : automatiques, ou « validées » (l'utilisateur appuie sur « Mettre à jour »), au choix dans la console.
 
 ### Mises à jour automatiques
 
