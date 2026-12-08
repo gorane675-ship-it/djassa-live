@@ -26,6 +26,8 @@ const DEFAULT_CONFIG = {
   payment_methods: { orange: true, mtn: true, moov: true, wave: true, card: true, cash: true },
   release: { version: "1.1.0", title: "Nouveautés", notes: ["Mode démo puis abonnement : payez avec Orange Money, MTN MoMo, Moov Money, Wave ou carte.", "L'application se met à jour toute seule : vous verrez cette fenêtre à chaque nouveauté.", "Nouvelles couleurs et options choisies par l'administrateur."] },
   claude_command_enabled: false,
+  claude_secondary_allowed: true,
+  update_policy: "auto",
   catalog: null
 };
 
@@ -100,6 +102,30 @@ async function cinetpayCheck(tx) {
   const r = await fetch(CP + "/payment/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apikey: env("CINETPAY_APIKEY"), site_id: env("CINETPAY_SITE_ID"), transaction_id: tx }) });
   return r.json();
 }
+async function initPayment(u, planId, method, site) {
+  const cfg = (await getConfig()).data;
+  const plan = (cfg.plans || []).find(p => p.id === planId); if (!plan) fail(400, "Formule inconnue");
+  if (!cfg.payment_methods[method]) fail(400, "Moyen de paiement désactivé");
+  if (!env("CINETPAY_APIKEY") || !env("CINETPAY_SITE_ID")) fail(503, "Le paiement en ligne n'est pas encore activé. Contactez le service client.");
+  const tx = "DJ" + Date.now().toString(36).toUpperCase() + crypto.randomBytes(3).toString("hex").toUpperCase();
+  await db("payments", { method: "POST", data: { transaction_id: tx, user_id: u.id, amount: plan.amount, method, plan: plan.id, days: plan.days }, prefer: "return=minimal" });
+  const r = await fetch(CP + "/payment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+    apikey: env("CINETPAY_APIKEY"), site_id: env("CINETPAY_SITE_ID"), transaction_id: tx, amount: plan.amount, currency: "XOF",
+    description: "Djassa Live " + plan.label, channels: METHOD_CHANNEL[method] || "ALL", lang: "FR",
+    notify_url: site + "/api/pay/notify", return_url: site + "/index.html?paiement=" + tx,
+    customer_phone_number: u.phone || "", customer_name: u.name || "Client", customer_surname: "Djassa" }) });
+  const out = await r.json();
+  if (!out.data || !out.data.payment_url) { await db("payments?transaction_id=eq." + tx, { method: "PATCH", data: { status: "failed", raw: out }, prefer: "return=minimal" }); fail(502, "Paiement refusé par l'opérateur : " + (out.message || out.description || "erreur")); }
+  return { transaction_id: tx, payment_url: out.data.payment_url, amount: plan.amount, plan: plan.label };
+}
+/* signature HMAC des notifications CinetPay (en-tête x-token), si CINETPAY_SECRET_KEY est défini */
+const CP_FIELDS = ["cpm_site_id","cpm_trans_id","cpm_trans_date","cpm_amount","cpm_currency","signature","payment_method","cel_phone_num","cpm_phone_prefixe","cpm_language","cpm_version","cpm_payment_config","cpm_page_action","cpm_custom","cpm_designation","cpm_error_message"];
+function notifySignatureOk(req, b) {
+  if (!env("CINETPAY_SECRET_KEY")) return true;
+  const tok = String(req.headers["x-token"] || ""); if (!tok) return false;
+  const h = crypto.createHmac("sha256", env("CINETPAY_SECRET_KEY")).update(CP_FIELDS.map(f => b[f] == null ? "" : String(b[f])).join("")).digest("hex");
+  return h.length === tok.length && crypto.timingSafeEqual(Buffer.from(h), Buffer.from(tok));
+}
 /* idempotent : un paiement n'active les droits qu'une seule fois, même si la notification arrive deux fois */
 async function settle(tx, actor = "cinetpay") {
   const pay = await one("payments?transaction_id=eq." + enc(tx) + "&select=*");
@@ -151,7 +177,8 @@ const CLAUDE_TOOLS = [
   { name: "recheck_payment", description: "Revérifie une transaction auprès de l'opérateur et active l'abonnement si elle est payée (idempotent).", input_schema: { type: "object", properties: { transaction_id: { type: "string" } }, required: ["transaction_id"] } },
   { name: "list_anomalies", description: "Paiements en attente depuis plus d'une heure, échecs récents, utilisateurs payés mais expirés.", input_schema: { type: "object", properties: {} } },
   { name: "find_user", description: "Cherche un utilisateur par téléphone ou nom.", input_schema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
-  { name: "renew_trial", description: "Renouvelle la démo d'un utilisateur de N jours (si autorisé pour lui).", input_schema: { type: "object", properties: { user_id: { type: "string" }, days: { type: "integer", minimum: 1, maximum: 60 } }, required: ["user_id", "days"] } }
+  { name: "renew_trial", description: "Renouvelle la démo d'un utilisateur de N jours (si autorisé pour lui).", input_schema: { type: "object", properties: { user_id: { type: "string" }, days: { type: "integer", minimum: 1, maximum: 60 } }, required: ["user_id", "days"] } },
+  { name: "create_payment_link", description: "Crée une demande de paiement (lien à envoyer au client) pour un utilisateur, une formule et un moyen de paiement.", input_schema: { type: "object", properties: { user_id: { type: "string" }, plan: { type: "string", description: "id de la formule (ex. mois, trimestre, an)" }, method: { type: "string", enum: ["orange", "mtn", "moov", "wave", "card"] } }, required: ["user_id", "plan", "method"] } }
 ];
 async function runTool(name, i, admin) {
   if (name === "payments_summary") {
@@ -168,6 +195,7 @@ async function runTool(name, i, admin) {
   }
   if (name === "find_user") { const q = enc("*" + i.query.replace(/[*,()]/g, "") + "*"); return (await db("app_users?or=(phone.ilike." + q + ",name.ilike." + q + ")&select=*&limit=10")).map(effective); }
   if (name === "renew_trial") return userAction({ id: i.user_id, action: "renew_trial", days: i.days }, admin, "claude:" + admin.username);
+  if (name === "create_payment_link") { const u = await one("app_users?id=eq." + enc(i.user_id) + "&select=*"); if (!u) return { erreur: "utilisateur introuvable" }; const r = await initPayment(u, i.plan, i.method, env("SITE_URL")); await audit("claude:" + admin.username, "payment_link_created", { user: u.id, tx: r.transaction_id }); return r; }
   return { erreur: "outil inconnu" };
 }
 async function claudeCommand(message, history, admin) {
@@ -241,27 +269,24 @@ module.exports = async (req, res) => {
     }
 
     if (path === "pay/init" && M === "POST") {
-      const b = body(req); const cfg = (await getConfig()).data;
-      const plan = (cfg.plans || []).find(p => p.id === b.plan); if (!plan) fail(400, "Formule inconnue");
-      if (!cfg.payment_methods[b.method]) fail(400, "Moyen de paiement désactivé");
+      const b = body(req);
       const u = await one("app_users?device_id=eq." + enc(String(b.device_id || "")) + "&select=*"); if (!u) fail(404, "Appareil non enregistré");
-      if (!env("CINETPAY_APIKEY") || !env("CINETPAY_SITE_ID")) fail(503, "Le paiement en ligne n'est pas encore activé. Contactez le service client.");
-      const tx = "DJ" + Date.now().toString(36).toUpperCase() + crypto.randomBytes(3).toString("hex").toUpperCase();
-      await db("payments", { method: "POST", data: { transaction_id: tx, user_id: u.id, amount: plan.amount, method: b.method, plan: plan.id, days: plan.days }, prefer: "return=minimal" });
-      const site = env("SITE_URL") || ("https://" + req.headers.host);
-      const r = await fetch(CP + "/payment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-        apikey: env("CINETPAY_APIKEY"), site_id: env("CINETPAY_SITE_ID"), transaction_id: tx, amount: plan.amount, currency: "XOF",
-        description: "Djassa Live " + plan.label, channels: METHOD_CHANNEL[b.method] || "ALL", lang: "FR",
-        notify_url: site + "/api/pay/notify", return_url: site + "/index.html?paiement=" + tx,
-        customer_phone_number: u.phone || "", customer_name: u.name || "Client", customer_surname: "Djassa" }) });
-      const out = await r.json();
-      if (!out.data || !out.data.payment_url) { await db("payments?transaction_id=eq." + tx, { method: "PATCH", data: { status: "failed", raw: out }, prefer: "return=minimal" }); fail(502, "Paiement refusé par l'opérateur : " + (out.message || out.description || "erreur")); }
-      return send(res, 200, { transaction_id: tx, payment_url: out.data.payment_url });
+      if (u.status === "suspended") fail(403, "Compte suspendu.");
+      const r0 = await initPayment(u, b.plan, b.method, env("SITE_URL") || ("https://" + req.headers.host));
+      return send(res, 200, { transaction_id: r0.transaction_id, payment_url: r0.payment_url });
     }
     if (path === "pay/notify") { // webhook CinetPay : on ne croit pas la notification, on revérifie auprès de l'API
       const b = body(req); const tx = b.cpm_trans_id || req.query.cpm_trans_id;
+      if (!notifySignatureOk(req, b)) { await audit("cinetpay", "notify_bad_signature", { tx: tx || null }); return send(res, 403, { error: "signature invalide" }); }
       if (tx) await settle(String(tx)).catch(() => {});
       return send(res, 200, { ok: true });
+    }
+    if (path === "events" && M === "POST") { // actions faites hors ligne, envoyées au retour du réseau
+      const b = body(req); const u = await one("app_users?device_id=eq." + enc(String(b.device_id || "")) + "&select=id");
+      if (!u) fail(404, "Appareil non enregistré");
+      const ev = (Array.isArray(b.events) ? b.events : []).slice(0, 50).map(e => ({ user_id: u.id, type: String(e.type || "?").slice(0, 40), at: e.at && !isNaN(new Date(e.at)) ? iso(e.at) : iso(now()), data: e.data && typeof e.data === "object" ? e.data : null }));
+      if (ev.length) await db("app_events", { method: "POST", data: ev, prefer: "return=minimal" });
+      return send(res, 200, { received: ev.length });
     }
     if (path === "pay/status" && M === "GET") { const p = await settle(String(req.query.tx || "")); return send(res, 200, { status: p.status, applied: p.applied }); }
 
@@ -349,10 +374,19 @@ module.exports = async (req, res) => {
       }
       if (path === "admin/payments" && M === "GET") return send(res, 200, await db("payments?select=transaction_id,amount,method,plan,status,applied,created_at,user_id&order=created_at.desc&limit=200"));
       if (path === "admin/payments/recheck" && M === "POST") return send(res, 200, await settle(String(body(req).transaction_id), who));
+      if (path === "admin/payments/refund" && M === "POST") {
+        const tx = String(body(req).transaction_id || ""); const p = await one("payments?transaction_id=eq." + enc(tx) + "&select=*");
+        if (!p) fail(404, "Transaction inconnue"); if (p.status !== "success") fail(400, "Seul un paiement réussi peut être remboursé.");
+        await db("payments?transaction_id=eq." + enc(tx), { method: "PATCH", data: { status: "refunded", updated_at: iso(now()) }, prefer: "return=minimal" });
+        if (p.applied && p.user_id) { const u = await one("app_users?id=eq." + p.user_id + "&select=*"); if (u && u.paid_until) { const [nu] = await db("app_users?id=eq." + u.id, { method: "PATCH", data: { paid_until: iso(new Date(u.paid_until) - p.days * DAY) } }); await syncStatus(nu); } }
+        await audit(who, "payment_refunded", { tx, amount: p.amount }); return send(res, 200, { ok: true });
+      }
+      if (path === "admin/events" && M === "GET") return send(res, 200, await db("app_events?select=*&order=at.desc&limit=200"));
       if (path === "admin/audit" && M === "GET") return send(res, 200, await db("audit_logs?select=*&order=at.desc&limit=200"));
       if (path === "admin/claude" && M === "POST") {
         const cfg = (await getConfig()).data;
         if (!cfg.claude_command_enabled) fail(403, "La commande Claude est désactivée par l'administrateur.");
+        if (admin.role === "SECONDARY_ADMIN" && cfg.claude_secondary_allowed === false) fail(403, "La commande Claude n'est pas autorisée pour le second administrateur.");
         const b = body(req); return send(res, 200, await claudeCommand(b.message, b.history, admin));
       }
       if (path === "admin/secondary" && M === "POST") {
