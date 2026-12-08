@@ -1,0 +1,31 @@
+# Déballe automatiquement le projet envoyé en .zip (DjassaLive-v1.1.zip) dans le dépôt
+name: Déballer le projet
+
+on:
+  push:
+    paths: ["*.zip"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extraire DjassaLive-v1.1.zip
+        run: |
+          set -e
+          if [ ! -f DjassaLive-v1.1.zip ]; then echo "En attente de DjassaLive-v1.1.zip"; exit 0; fi
+          mkdir -p /tmp/projet
+          unzip -q -o DjassaLive-v1.1.zip -d /tmp/projet
+          rm -rf /tmp/projet/.github
+          cp -r /tmp/projet/. .
+          git rm -q --ignore-unmatch *.zip
+          rm -f *.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Déballe le projet Djassa Live v1.1" || exit 0
+          git push
