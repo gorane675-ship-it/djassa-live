@@ -467,6 +467,7 @@ window.DJ=(function(){
       const appV=r.data.app_version,loaded=ls.get("dj-loaded-version",null);
       const changed=r.version!==D.v;
       D.c=r.data;D.v=r.version;ls.set("dj-cfg",D.c);ls.set("dj-cfg-v",D.v);
+      if(appV&&loaded&&appV!==loaded&&D.c.update_policy==="prompt"){updBar(appV);if(changed){D.apply();render()}return}
       if(appV&&loaded&&appV!==loaded){ls.set("dj-loaded-version",appV);
         if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update().catch(()=>{})}
         location.reload();return}
@@ -475,7 +476,16 @@ window.DJ=(function(){
       news();
     }catch(e){}
   }
-  D.start=async function(){if(new URLSearchParams(location.search).has("preview"))return;await sync();await me();await checkPending(false);setInterval(sync,5*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync()})};
+  /* mise à jour « validée » : bandeau avec bouton, si l'administrateur a choisi cette politique */
+  function updBar(v){let b=$("djUpd");if(!b){b=document.createElement("div");b.id="djUpd";b.className="trialbar on";b.style.background="var(--or)";b.style.color="#fff";document.getElementById("app").prepend(b)}
+    b.innerHTML=`<span>Nouvelle version ${esc(v)} disponible</span><button style="color:#fff;text-decoration:underline">Mettre à jour</button>`;
+    b.querySelector("button").onclick=async()=>{ls.set("dj-loaded-version",v);const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(reg)await reg.update().catch(()=>{});location.reload()}}
+  /* file d'attente hors ligne : les actions sont gardées et envoyées au retour du réseau */
+  D.track=(type,data)=>{const q=ls.get("dj-queue",[]);q.push({type,at:new Date().toISOString(),data:data||null});ls.set("dj-queue",q.slice(-200));flush()};
+  async function flush(){const q=ls.get("dj-queue",[]);if(!q.length||!navigator.onLine)return;
+    try{await api("events",{method:"POST",body:JSON.stringify({device_id:dev,events:q.slice(0,50)})});ls.set("dj-queue",ls.get("dj-queue",[]).slice(Math.min(50,q.length)))}catch(e){}}
+  addEventListener("online",()=>{flush();sync()});
+  D.start=async function(){if(new URLSearchParams(location.search).has("preview"))return;await sync();await me();D.track("app_open");await checkPending(false);setInterval(sync,5*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync()})};
   /* aperçu en direct depuis la console d'administration */
   addEventListener("message",e=>{if(e.origin===location.origin&&e.data&&e.data.djPreview){D.c=e.data.djPreview;D.apply();render()}});
   return D;
@@ -521,7 +531,7 @@ document.addEventListener("submit",e=>{
     const sub=items.reduce((a,x)=>a+x.p.p*x.q,0);
     const del=S.mode==="retrait"?0:shops.reduce((a,id)=>a+fee(shop(id)),0)*(S.mode==="express"?1.5:1);
     S.orders.push({id:"DJ"+String(Date.now()).slice(-6),t:Date.now(),total:sub+del,n:cartCount(),pay:S.pay,mode:S.mode,drv:DRIVERS[Math.floor(Math.random()*DRIVERS.length)]});
-    S.cart={};save();S.tab="orders";render();scrollTo(0,0);toast("Commande envoyée !")}
+    DJ.track("order",{id:S.orders[S.orders.length-1].id,total:S.orders[S.orders.length-1].total,pay:S.pay,mode:S.mode});S.cart={};save();S.tab="orders";render();scrollTo(0,0);toast(navigator.onLine?"Commande envoyée !":"Hors ligne : commande gardée, envoyée au retour du réseau")}
   if(e.target.id==="reg"){e.target.reset();toast("Demande reçue : un agent vous appelle sous 24 h")}
   if(e.target.id==="msgbox"){const m=$("msg").value.trim();if(m){say("Vous",m);$("msg").value="";setTimeout(()=>say(L.s.host,reply(m)),1200)}}
 });
