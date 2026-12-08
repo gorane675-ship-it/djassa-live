@@ -1,0 +1,20 @@
+{
+  "appId": "ci.djassalive.app",
+  "appName": "Djassa Live",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#fff8f0"
+  },
+  "ios": {
+    "backgroundColor": "#fff8f0",
+    "contentInset": "automatic"
+  },
+  "server": {
+    "url": "https://djassa-live.vercel.app",
+    "androidScheme": "https",
+    "allowNavigation": [
+      "djassa-live.vercel.app",
+      "*.cinetpay.com"
+    ]
+  }
+}
