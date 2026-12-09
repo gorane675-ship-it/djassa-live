@@ -1,7 +1,11 @@
--- Djassa Live — base de données (Supabase / PostgreSQL)
--- À coller dans Supabase : SQL Editor → New query → Run
+-- Djassa Live — base de données PostgreSQL
+-- Avec Neon (recommandé) : rien à faire, le serveur crée ces tables tout seul.
+-- Avec Supabase : à coller dans SQL Editor → New query → Run
 
 create extension if not exists pgcrypto;
+
+-- Réglages internes (secrets générés, version du schéma)
+create table if not exists app_meta (key text primary key, value text, updated_at timestamptz not null default now());
 
 -- Utilisateurs de l'application (un par appareil)
 create table if not exists app_users (
@@ -22,10 +26,13 @@ create index if not exists app_users_phone on app_users(phone);
 -- Administrateurs : SUPER_ADMIN (général) et SECONDARY_ADMIN (relais après 7 jours)
 create table if not exists admins (
   id uuid primary key default gen_random_uuid(),
-  role text not null check (role in ('SUPER_ADMIN','SECONDARY_ADMIN')),
+  role text not null check (role in ('SUPER_ADMIN','SECONDARY_ADMIN','STAFF')),
   username text unique not null,
   pass_hash text not null,
   email text,
+  name text,
+  permissions jsonb not null default '[]'::jsonb,
+  active boolean not null default true,
   last_active_at timestamptz not null default now(),
   warned_at timestamptz,
   created_at timestamptz not null default now()
@@ -94,3 +101,4 @@ alter table app_config_history enable row level security;
 alter table payments enable row level security;
 alter table audit_logs enable row level security;
 alter table app_events enable row level security;
+alter table app_meta enable row level security;
