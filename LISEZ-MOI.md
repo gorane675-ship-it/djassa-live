@@ -99,6 +99,7 @@ Console : `https://votre-site.vercel.app/admin.html`
 | `ANTHROPIC_API_KEY` | facultatif : commande Claude |
 | `CRON_SECRET` | facultatif : protège la vérification quotidienne |
 | `RESEND_API_KEY`, `ALERT_FROM` | facultatif : alertes e-mail (inactivité, relais du second admin) |
+| `ALERT_PHONE`, `TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_FROM` | facultatif : les mêmes alertes par SMS |
 
 3. Vercel → *Deployments* → *Redeploy*.
 4. Ouvrez `/admin.html` : entrez le code `ADMIN_SETUP_CODE`, votre identifiant et un mot de passe (10 caractères minimum). Vous êtes l'administrateur général.
@@ -119,3 +120,27 @@ Console : `https://votre-site.vercel.app/admin.html`
 
 Les applications Android, iPhone, Windows et Mac chargent l'application depuis le site (`https://djassa-live.vercel.app`) : tout ce que vous publiez depuis la console ou sur GitHub arrive sur les téléphones sans réinstallation. Hors ligne, la dernière version mise en cache (ou celle de l'installateur sur ordinateur) s'ouvre.
 Si l'adresse Vercel est différente, changez-la dans `capacitor.config.json` et `electron/main.js`, puis publiez une nouvelle version des installateurs.
+
+## Version 1.2 : Neon, équipe d'administration, application Djassa Admin, Gemini
+
+### Base de données Neon (recommandée)
+Vercel → projet **djassa-live** → onglet **Storage** → **Create Database** → **Neon** → **Connect**.
+Vercel ajoute tout seul `DATABASE_URL` au projet : aucune clé à recopier. Les tables se créent toutes seules au premier appel.
+(Supabase reste possible avec `SUPABASE_URL` et `SUPABASE_SERVICE_KEY`.)
+
+### Premier administrateur
+1. Ouvrez `https://djassa-live.vercel.app/admin.html`.
+2. Code d'installation : soit la variable `ADMIN_SETUP_CODE` que vous avez définie sur Vercel, soit le code écrit dans Vercel → **Logs** (ligne « code d'installation de l'administrateur général »).
+3. Choisissez votre identifiant et votre mot de passe (10 caractères minimum).
+
+### Équipe : une personne par gestion administrative
+Menu **Équipe** (administrateur général) : ajoutez des membres et cochez leurs domaines : utilisateurs, paiements, apparence, onglets et textes, démo et tarifs, mises à jour, catalogue, commande IA, activité, journal.
+Chaque membre ne voit que ses menus ; le serveur vérifie les droits à chaque action ; vous pouvez désactiver ou supprimer un membre à tout moment. Vous pouvez aussi tout gérer seul.
+
+### Application Djassa Admin (séparée)
+- Reste connectée en permanence (session de 30 jours renouvelée automatiquement), fil « En direct » toutes les 15 secondes, notifications.
+- Installateurs `DjassaAdmin.apk`, `DjassaAdmin-Setup.exe`, `DjassaAdmin.dmg` fabriqués avec chaque version ; sur iPhone et ordinateur, elle s'installe aussi depuis le navigateur.
+
+### Commande IA : Claude et Gemini
+- `ANTHROPIC_API_KEY` pour Claude, `GEMINI_API_KEY` pour Gemini (Google AI Studio).
+- Dans la console : automatique (Claude, puis Gemini si Claude ne répond pas), Claude seul ou Gemini seul.

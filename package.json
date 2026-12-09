@@ -1,7 +1,7 @@
 {
   "name": "djassa-live",
   "productName": "Djassa Live",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Le marché d'Abidjan en direct, livré chez vous",
   "author": "Djassa Live",
   "main": "electron/main.js",
