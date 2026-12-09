@@ -1,6 +1,5 @@
-# Fabrique automatiquement les installateurs Djassa Live
-# Déclenchement : pousser une étiquette, par ex.  git tag v1.0.0 && git push origin v1.0.0
-# (ou bouton "Run workflow" dans l'onglet Actions de GitHub)
+# Fabrique automatiquement les installateurs de Djassa Live et de Djassa Admin
+# Déclenchement : publier une version (Releases → v1.2.0…) ou bouton "Run workflow" dans Actions
 name: Installateurs Djassa Live
 
 on:
@@ -13,7 +12,19 @@ permissions:
 
 jobs:
   android:
-    name: Android (APK)
+    name: Android ${{ matrix.app }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: Djassa Live
+            file: DjassaLive.apk
+            id: ci.djassalive.app
+            url: https://djassa-live.vercel.app
+          - app: Djassa Admin
+            file: DjassaAdmin.apk
+            id: ci.djassalive.admin
+            url: https://djassa-live.vercel.app/admin.html
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,38 +33,56 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: npm install --no-audit --no-fund
+      - name: Configurer l'application
+        run: |
+          node -e '
+            const fs=require("fs");const c=JSON.parse(fs.readFileSync("capacitor.config.json"));
+            c.appId=process.argv[1];c.appName=process.argv[2];c.server.url=process.argv[3];
+            fs.writeFileSync("capacitor.config.json",JSON.stringify(c,null,2));' "${{ matrix.id }}" "${{ matrix.app }}" "${{ matrix.url }}"
       - run: npx cap add android && npx cap sync android
       - name: Compiler l'APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk DjassaLive.apk
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk "${{ matrix.file }}"
       - uses: actions/upload-artifact@v4
-        with: { name: android, path: DjassaLive.apk }
+        with: { name: "${{ matrix.file }}", path: "${{ matrix.file }}" }
 
   desktop:
-    name: Bureau (${{ matrix.os }})
+    name: ${{ matrix.app }} (${{ matrix.os }})
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            cmd: dist:win
-            file: dist/DjassaLive-Setup.exe
-            name: windows
-          - os: macos-latest
-            cmd: dist:mac
-            file: dist/DjassaLive.dmg
-            name: mac
+          - { os: windows-latest, app: live, target: --win }
+          - { os: macos-latest, app: live, target: --mac }
+          - { os: windows-latest, app: admin, target: --win }
+          - { os: macos-latest, app: admin, target: --mac }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm install --no-audit --no-fund
-      - run: npm run ${{ matrix.cmd }}
+      - name: Fabriquer
+        shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          if [ "${{ matrix.app }}" = "admin" ]; then
+            echo '{"url":"https://djassa-live.vercel.app/admin.html","local":"admin.html","title":"Djassa Admin","width":1280,"icon":"admin-icon.png"}' > electron/target.json
+            npx electron-builder ${{ matrix.target }} --publish never \
+              -c.appId=ci.djassalive.admin -c.productName="Djassa Admin" \
+              -c.win.artifactName=DjassaAdmin-Setup.exe -c.win.icon=build/admin-icon.png -c.nsis.shortcutName="Djassa Admin" \
+              -c.mac.artifactName=DjassaAdmin.dmg -c.mac.icon=build/admin-icon.png
+          else
+            npx electron-builder ${{ matrix.target }} --publish never
+          fi
       - uses: actions/upload-artifact@v4
-        with: { name: "${{ matrix.name }}", path: "${{ matrix.file }}" }
+        with:
+          name: desktop-${{ matrix.app }}-${{ matrix.os }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
 
   ios:
     name: iPhone (projet Xcode, à signer)
@@ -72,15 +101,20 @@ jobs:
   release:
     name: Publier sur la page Releases
     needs: [android, desktop, ios]
-    if: always() && startsWith(github.ref, 'refs/tags/') && needs.android.result == 'success' && needs.desktop.result == 'success'
+    if: always() && startsWith(github.ref, 'refs/tags/') && needs.android.result != 'cancelled'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
+      - run: ls -la out
       - uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: false
           files: |
             out/DjassaLive.apk
             out/DjassaLive-Setup.exe
             out/DjassaLive.dmg
+            out/DjassaAdmin.apk
+            out/DjassaAdmin-Setup.exe
+            out/DjassaAdmin.dmg
             out/DjassaLive-iOS-Xcode.zip
