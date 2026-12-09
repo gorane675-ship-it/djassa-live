@@ -4,8 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Djassa Live — Administration</title>
-<link rel="icon" href="icons/icon-192.png">
+<title>Djassa Admin</title>
+<link rel="icon" href="icons/admin-192.png">
+<link rel="manifest" href="admin.webmanifest">
+<link rel="apple-touch-icon" href="icons/admin-180.png">
+<meta name="theme-color" content="#1d140c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Djassa Admin">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito+Sans:wght@400;700;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f1ea,#121009);--card:light-dark(#fff,#1f1a14);--ink:light-dark(#1d140c,#f6ece0);--mute:light-dark(#7a6656,#a8927e);--or:#f07c1b;--or2:light-dark(#ffe6cf,#3a2514);--gr:#0a8f4f;--red:#d42a2a;--line:light-dark(#eadccc,#352a1f)}
@@ -21,6 +26,7 @@ textarea{min-height:120px;font-family:ui-monospace,Consolas,monospace;font-size:
 .btn{background:var(--or);color:#fff;font-weight:800;border-radius:12px;padding:8px 16px}
 .btn.g{background:var(--gr)}.btn.r{background:var(--red)}.btn.ghost{background:var(--or2);color:var(--ink)}.btn.sm{min-height:34px;padding:4px 10px;font-size:13px}
 .btn:disabled{opacity:.5}
+a.btn{text-decoration:none;display:inline-flex;align-items:center}
 label{font-weight:700;font-size:13px;display:flex;flex-direction:column;gap:4px}
 .small{font-size:13px;color:var(--mute)}
 .err{color:var(--red);font-weight:700;min-height:20px}
@@ -54,7 +60,7 @@ label{font-weight:700;font-size:13px;display:flex;flex-direction:column;gap:4px}
 .shell{display:none;grid-template-columns:230px minmax(0,1fr);min-height:100vh}
 .shell.on{display:grid}
 .side{background:var(--ink);color:var(--bg);padding:18px 12px;position:sticky;top:0;height:100vh;overflow:auto}
-.side h1{font-size:22px;padding:0 8px 4px}.side .who{font-size:12px;opacity:.7;padding:0 8px 14px}
+.side h1{font-size:22px;padding:0 8px 4px}.live{display:flex;align-items:center;gap:6px;font-size:12px;padding:0 8px 12px;opacity:.85}.live i{width:9px;height:9px;border-radius:50%;background:#21c47a;box-shadow:0 0 0 3px #21c47a33}.live.off i{background:#d42a2a;box-shadow:0 0 0 3px #d42a2a33}.side .nb{background:var(--red);color:#fff;border-radius:99px;font-size:11px;padding:0 6px;margin-left:6px}.feed{display:grid;gap:6px;max-height:340px;overflow:auto}.feed div{padding:8px 10px;border-radius:10px;background:var(--bg);font-size:14px}.feed time{color:var(--mute);font-size:12px;margin-right:6px}.perm{display:flex;flex-wrap:wrap;gap:6px}.perm label{flex-direction:row;align-items:center;gap:6px;font-weight:600;background:var(--bg);padding:6px 10px;border-radius:10px}.perm input{width:auto}.side .who{font-size:12px;opacity:.7;padding:0 8px 14px}
 .side button{display:block;width:100%;text-align:left;padding:8px 12px;border-radius:10px;font-weight:700;color:inherit;opacity:.8}
 .side button.on{background:var(--or);opacity:1}
 .main{padding:22px clamp(14px,3vw,34px) 60px;max-width:1200px}
@@ -92,7 +98,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const F=n=>Number(n||0).toLocaleString("fr-FR").replace(/ | /g," ")+" F";
 const dt=d=>d?new Date(d).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"}):"—";
-let TOKEN=sessionStorage.getItem("dj-admin")||"",ME=null,CFG=null,CFGV=0,DIRTY=false,VIEW="dash",chatHist=[];
+const store={get(){try{return localStorage.getItem("dj-admin")||sessionStorage.getItem("dj-admin")||""}catch(e){return ""}},set(t){try{localStorage.setItem("dj-admin",t)}catch(e){}},del(){try{localStorage.removeItem("dj-admin");sessionStorage.removeItem("dj-admin")}catch(e){}}};
+let TOKEN=store.get(),ME=null,CFG=null,CFGV=0,DIRTY=false,VIEW="dash",chatHist=[];
 function toast(t){const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2200)}
 async function api(path,opt={}){
   const r=await fetch("/api/"+path,{...opt,headers:{"Content-Type":"application/json",...(TOKEN?{Authorization:"Bearer "+TOKEN}:{})}});
@@ -108,7 +115,7 @@ async function initLogin(){
   try{const s=await api("admin/state");SETUP=s.setup_needed;
     $("codeL").hidden=$("mailL").hidden=!SETUP;
     $("loginT").textContent=SETUP?"Créer l'administrateur général":"Administration";
-    $("loginS").textContent=SETUP?"Première installation : entrez le code ADMIN_SETUP_CODE défini sur Vercel.":"Connectez-vous pour gérer Djassa Live.";
+    $("loginS").textContent=SETUP?(s.setup_code_from==="vercel"?"Première installation : entrez le code ADMIN_SETUP_CODE défini sur Vercel.":"Première installation : le code se trouve dans Vercel → projet djassa-live → Logs (ligne « code d'installation »)."):"Connectez-vous : vous resterez connecté sur cet appareil.";
     $("lBtn").textContent=SETUP?"Créer et se connecter":"Se connecter";
     $("lNote").textContent=!SETUP&&s.secondary_exists?(s.secondary_unlocked?"Le second administrateur peut se connecter (administrateur général inactif depuis 7 jours).":"Second administrateur : accès possible uniquement après 7 jours d'inactivité de l'administrateur général."):"";
   }catch(e){$("lErr").textContent=e.message}
@@ -116,18 +123,38 @@ async function initLogin(){
 $("loginF").onsubmit=async e=>{e.preventDefault();$("lErr").textContent="";$("lBtn").disabled=true;
   try{const r=SETUP?await post("admin/setup",{code:$("lCode").value,username:$("lUser").value,password:$("lPass").value,email:$("lMail").value})
                   :await post("admin/login",{username:$("lUser").value,password:$("lPass").value});
-    TOKEN=r.token;sessionStorage.setItem("dj-admin",TOKEN);await enter();
+    TOKEN=r.token;store.set(TOKEN);await enter();
   }catch(err){$("lErr").textContent=err.message}finally{$("lBtn").disabled=false}};
-function logout(){TOKEN="";sessionStorage.removeItem("dj-admin");$("shell").classList.remove("on");$("loginV").style.display="";initLogin()}
+function logout(){TOKEN="";store.del();clearInterval(LIVE.t);clearInterval(LIVE.p);$("shell").classList.remove("on");$("loginV").style.display="";initLogin()}
 
-const VIEWS=[["dash","Tableau de bord"],["users","Utilisateurs"],["theme","Apparence et thèmes"],["tabs","Onglets, options, textes"],["demo","Démo et tarifs"],["release","Mises à jour"],["catalog","Catalogue"],["pays","Paiements"],["claude","Commande Claude"],["admins","Administrateurs"],["events","Activité des utilisateurs"],["audit","Journal"]];
+const VIEWS=[["dash","Tableau de bord",""],["users","Utilisateurs","users"],["theme","Apparence et thèmes","appearance"],["tabs","Onglets, options, textes","interface"],["demo","Démo et tarifs","demo"],["release","Mises à jour","updates"],["catalog","Catalogue","catalog"],["pays","Paiements","payments"],["claude","Commande IA","ai"],["events","Activité des utilisateurs","activity"],["team","Équipe","super"],["admins","Administrateurs et compte",""],["audit","Journal","audit"]];
+const can=p=>!p||(p==="super"?ME.role==="SUPER_ADMIN":(ME.perms||[]).includes(p));
+const ROLE={SUPER_ADMIN:"administrateur général",SECONDARY_ADMIN:"second administrateur",STAFF:"équipe"};
+/* « connecté en permanence » : fil en direct toutes les 15 s, session renouvelée, notifications */
+const LIVE={since:null,items:[],unread:0,t:0,p:0,ok:true};
+async function livePoll(){
+  try{const r=await api("admin/live"+(LIVE.since?"?since="+encodeURIComponent(LIVE.since):""));
+    const first=LIVE.since===null;LIVE.since=r.now;LIVE.ok=true;
+    if(r.items.length){LIVE.items=[...r.items,...LIVE.items].slice(0,60);if(!first){LIVE.unread+=r.items.length;r.items.slice(0,3).forEach(i=>{toast(i.text);notify(i.text)})}}
+  }catch(e){LIVE.ok=false}
+  const l=$("liveDot");if(l){l.className="live"+(LIVE.ok?"":" off");l.querySelector("span").textContent=(LIVE.ok?"En direct · ":"Hors ligne, reconnexion… · ")+new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}
+  const b=document.querySelector('#side [data-v="dash"]');if(b)b.innerHTML="Tableau de bord"+(LIVE.unread?`<span class="nb">${LIVE.unread}</span>`:"");
+  const fd=$("feed");if(fd)fd.innerHTML=feedHtml();
+}
+const feedHtml=()=>LIVE.items.map(i=>`<div><time>${dt(i.at)}</time>${esc(i.text)}</div>`).join("")||'<p class="small">Rien de nouveau pour l\'instant. Les nouveaux utilisateurs, paiements et commandes s\'affichent ici en direct.</p>';
+function notify(t){try{if("Notification" in window&&Notification.permission==="granted"&&document.hidden)new Notification("Djassa Admin",{body:t,icon:"icons/admin-192.png"})}catch(e){}}
 async function enter(){
   const o=await api("admin/overview");ME=o.me;const c=await api("admin/config");CFG=structuredClone(c.data);CFGV=c.version;
   $("loginV").style.display="none";$("shell").classList.add("on");
-  $("side").innerHTML=`<h1>Djassa Live</h1><div class="who">${esc(ME.username)} · ${ME.role==="SUPER_ADMIN"?"administrateur général":"second administrateur"}</div>`+VIEWS.map(([k,l])=>`<button data-v="${k}">${l}</button>`).join("")+`<button data-logout="1" style="margin-top:12px">Se déconnecter</button>`;
-  show(VIEW);setInterval(()=>api("admin/ping").catch(()=>{}),4*60*1000);
+  $("side").innerHTML=`<h1>Djassa Admin</h1><div class="who">${esc(ME.name||ME.username)} · ${ROLE[ME.role]||ME.role}</div><div class="live" id="liveDot"><i></i><span>Connexion…</span></div>`+VIEWS.filter(v=>can(v[2])).map(([k,l])=>`<button data-v="${k}">${l}</button>`).join("")+`<button data-logout="1" style="margin-top:12px">Se déconnecter</button>`;
+  if(!VIEWS.some(v=>v[0]===VIEW&&can(v[2])))VIEW="dash";
+  show(VIEW);clearInterval(LIVE.t);clearInterval(LIVE.p);livePoll();LIVE.t=setInterval(livePoll,15000);
+  LIVE.p=setInterval(()=>api("admin/ping").then(r=>{if(r.token){TOKEN=r.token;store.set(TOKEN)}}).catch(()=>{}),4*60*1000);
+  addEventListener("online",livePoll);document.addEventListener("visibilitychange",()=>{if(!document.hidden)livePoll()});
 }
 document.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.v==="dash"){LIVE.unread=0}
+  if(b.dataset.notif){Notification.requestPermission().then(p=>toast(p==="granted"?"Notifications activées":"Notifications refusées par le navigateur"));return}
   if(b.dataset.v){if(DIRTY&&!["theme","tabs","demo","release","catalog"].includes(b.dataset.v)){toast("Pensez à publier vos modifications")}show(b.dataset.v)}
   if(b.dataset.logout)logout();
 });
@@ -140,7 +167,7 @@ function wirePreview(){const f=$("pv");if(f)f.onload=()=>f.contentWindow.postMes
 
 const V={};
 V.dash=async()=>{
-  const o=await api("admin/overview");const c=o.counts;
+  const o=await api("admin/overview");const c=o.counts;LIVE.unread=0;
   const idle=o.super_admin?Math.floor((Date.now()-new Date(o.super_admin.last_active_at))/864e5):0;
   $("main").innerHTML=`<h2>Tableau de bord</h2><p class="small">Configuration en ligne : v${o.config_version} · version de l'application ${esc(CFG.app_version)}</p>
   <div class="grid">
@@ -151,8 +178,9 @@ V.dash=async()=>{
     <div class="card kpi"><span class="small">Suspendus</span><b>${c.suspended||0}</b></div>
     <div class="card kpi"><span class="small">Encaissé (30 jours)</span><b class="price">${F(o.revenue_30d)}</b></div>
   </div>
+  <div class="card"><div class="row" style="justify-content:space-between"><h3>En direct</h3>${"Notification" in window&&Notification.permission!=="granted"?'<button class="btn ghost sm" data-notif="1">Activer les notifications</button>':""}</div><div class="feed" id="feed" style="margin-top:8px">${feedHtml()}</div></div>
   <div class="grid">
-    <div class="card"><h3>Services connectés</h3>${[["Base de données",o.env.db],["Paiements (Orange, MTN, Moov, Wave, carte)",o.env.payments],["Commande Claude",o.env.claude],["Alertes e-mail",o.env.mail]].map(([n,v])=>`<div class="sw">${n}<span class="pill ${v?"success":"failed"}">${v?"actif":"à configurer"}</span></div>`).join("")}</div>
+    <div class="card"><h3>Services connectés</h3>${[["Base de données ("+(o.env.database==="neon"?"Neon / Postgres":"Supabase")+")",o.env.db],["Paiements (Orange, MTN, Moov, Wave, carte)",o.env.payments],["Claude",o.env.claude],["Gemini (secours)",o.env.gemini],["Alertes e-mail",o.env.mail]].map(([n,v])=>`<div class="sw">${n}<span class="pill ${v?"success":"failed"}">${v?"actif":"à configurer"}</span></div>`).join("")}</div>
     <div class="card"><h3>Continuité d'administration</h3>
       <div class="sw">Administrateur général<span>${esc(o.super_admin&&o.super_admin.username)} · actif il y a ${idle} j</span></div>
       <div class="sw">Second administrateur<span>${o.secondary?esc(o.secondary.username):"aucun"}</span></div>
@@ -287,30 +315,54 @@ V.pays=async()=>{
 
 V.claude=async()=>{
   const on=!!CFG.claude_command_enabled;
-  $("main").innerHTML=`<h2>Commande Claude</h2><p class="small">Assistant pour le suivi des paiements et des abonnements. Il n'agit qu'avec des actions vérifiées : résumé des encaissements, détail ou revérification d'une transaction, anomalies, recherche d'utilisateur, renouvellement de démo. Il n'a ni accès direct à la base ni aux clés de paiement.</p>
-  <div class="card"><label class="sw">Commande Claude activée pour l'application<input type="checkbox" id="con" ${on?"checked":""}></label><label class="sw">Autorisée aussi pour le second administrateur<input type="checkbox" id="csec" ${CFG.claude_secondary_allowed!==false?"checked":""} ${ME.role==="SUPER_ADMIN"?"":"disabled"}></label><p class="small">Le serveur vérifie aussi ces interrupteurs avant chaque commande.</p></div>
+  $("main").innerHTML=`<h2>Commande IA</h2><p class="small">Claude, avec Gemini en secours. Assistant pour le suivi des paiements et des abonnements. Il n'agit qu'avec des actions vérifiées : résumé des encaissements, détail ou revérification d'une transaction, anomalies, recherche d'utilisateur, renouvellement de démo. Il n'a ni accès direct à la base ni aux clés de paiement.</p>
+  <div class="card"><label class="sw">Commande IA activée<input type="checkbox" id="con" ${on?"checked":""}></label><label class="sw">Autorisée aussi pour le second administrateur et l'équipe<input type="checkbox" id="csec" ${CFG.claude_secondary_allowed!==false?"checked":""} ${ME.role==="SUPER_ADMIN"?"":"disabled"}></label>
+  <label style="margin-top:8px">Intelligence artificielle<select id="cprov"><option value="auto" ${(CFG.ai_provider||"auto")==="auto"?"selected":""}>Automatique : Claude, puis Gemini si Claude ne répond pas</option><option value="claude" ${CFG.ai_provider==="claude"?"selected":""}>Claude uniquement</option><option value="gemini" ${CFG.ai_provider==="gemini"?"selected":""}>Gemini uniquement</option></select></label><p class="small">Le serveur vérifie aussi ces interrupteurs avant chaque commande.</p></div>
   <div class="card" style="margin-top:12px;${on?"":"opacity:.5"}"><div class="chat" id="chat">${chatHist.length?"":'<div class="small">Exemples : « Résume les encaissements des 7 derniers jours », « Y a-t-il des paiements bloqués ? », « Revérifie DJ… »</div>'}</div>
-  <form class="row" id="cf" style="margin-top:10px"><input id="cm" placeholder="> commande pour Claude" ${on?"":"disabled"} style="flex:1;font-family:ui-monospace,Consolas,monospace"><button class="btn" ${on?"":"disabled"}>Envoyer</button></form></div>`;
+  <form class="row" id="cf" style="margin-top:10px"><input id="cm" placeholder="> commande pour l'IA" ${on?"":"disabled"} style="flex:1;font-family:ui-monospace,Consolas,monospace"><button class="btn" ${on?"":"disabled"}>Envoyer</button></form></div>`;
   const chat=$("chat");const addMsg=(t,me)=>{const d=document.createElement("div");d.className="msg"+(me?" me":"");d.textContent=t;chat.append(d);chat.scrollTop=chat.scrollHeight};
   chatHist.forEach(m=>typeof m.content==="string"&&addMsg(m.content,m.role==="user"));
-  $("con").onchange=async e=>{CFG.claude_command_enabled=e.target.checked;try{const r=await post("admin/config",{data:CFG,note:"claude "+(e.target.checked?"on":"off")});CFGV=r.version;toast(e.target.checked?"Commande Claude activée":"Commande Claude désactivée");show("claude")}catch(err){toast(err.message)}};
+  $("con").onchange=async e=>{CFG.claude_command_enabled=e.target.checked;try{const r=await post("admin/config",{data:CFG,note:"claude "+(e.target.checked?"on":"off")});CFGV=r.version;toast(e.target.checked?"Commande IA activée":"Commande IA désactivée");show("claude")}catch(err){toast(err.message)}};
+  $("cprov").onchange=async e=>{CFG.ai_provider=e.target.value;try{const r=await post("admin/config",{data:CFG,note:"ai "+e.target.value});CFGV=r.version;toast("Enregistré")}catch(err){toast(err.message)}};
   $("csec").onchange=async e=>{CFG.claude_secondary_allowed=e.target.checked;try{const r=await post("admin/config",{data:CFG,note:"claude second admin "+(e.target.checked?"on":"off")});CFGV=r.version;toast("Enregistré")}catch(err){toast(err.message)}};
   $("cf").onsubmit=async e=>{e.preventDefault();const m=$("cm").value.trim();if(!m)return;$("cm").value="";addMsg(m,true);
-    try{const r=await post("admin/claude",{message:m,history:chatHist});addMsg(r.reply+(r.tools.length?"\n\n[actions : "+r.tools.map(t=>t.outil).join(", ")+"]":""));chatHist.push({role:"user",content:m},{role:"assistant",content:r.reply});chatHist=chatHist.slice(-10)}catch(err){addMsg("Erreur : "+err.message)}};
+    try{const r=await post("admin/ai",{message:m,history:chatHist});addMsg(r.reply+"\n\n["+(r.provider==="gemini"?"Gemini":"Claude")+(r.fallback?" (secours)":"")+(r.tools.length?" · actions : "+r.tools.map(t=>t.outil).join(", "):"")+"]");chatHist.push({role:"user",content:m},{role:"assistant",content:r.reply});chatHist=chatHist.slice(-10)}catch(err){addMsg("Erreur : "+err.message)}};
 };
 
 V.admins=async()=>{
   const o=await api("admin/overview");const sup=ME.role==="SUPER_ADMIN";
-  $("main").innerHTML=`<h2>Administrateurs</h2>
-  <div class="card"><h3>Second administrateur</h3><p class="small">Il pourra contrôler l'application avec le mot de passe que vous lui donnez, uniquement si vous restez inactif 7 jours consécutifs. Vous êtes prévenu par e-mail au 6e jour et au moment de sa connexion (si les alertes e-mail sont configurées).</p>
+  const REL="https://github.com/gorane675-ship-it/djassa-live/releases/latest/download/";
+  $("main").innerHTML=`<h2>Administrateurs et compte</h2>
+  <div class="card"><h3>Application Djassa Admin</h3><p class="small">Une application séparée pour l'administration, qui reste connectée en permanence et vous prévient en direct (nouveaux utilisateurs, paiements, commandes).</p>
+   <div class="row"><a class="btn" href="${REL}DjassaAdmin.apk">Android (APK)</a><a class="btn" href="${REL}DjassaAdmin-Setup.exe">Windows</a><a class="btn" href="${REL}DjassaAdmin.dmg">Mac</a></div>
+   <p class="small" style="margin-top:8px">iPhone : ouvrez cette page dans Safari, Partager → « Sur l'écran d'accueil ». Sur ordinateur, le navigateur propose aussi « Installer Djassa Admin ».</p></div>
+  ${ME.role==="STAFF"?"":`<div class="card" style="margin-top:12px"><h3>Second administrateur</h3><p class="small">Il pourra contrôler l'application avec le mot de passe que vous lui donnez, uniquement si vous restez inactif 7 jours consécutifs. Vous êtes prévenu par e-mail au 6e jour et au moment de sa connexion (si les alertes e-mail sont configurées).</p>
    <p>Actuel : <b>${o.secondary?esc(o.secondary.username):"aucun"}</b></p>
-   ${sup?`<form id="sf" class="f2"><label>Identifiant<input id="su" required></label><label>Mot de passe à lui donner<input id="sp" type="password" minlength="10" required autocomplete="new-password"></label><label>E-mail (facultatif)<input id="sm" type="email"></label><div class="row" style="align-self:end"><button class="btn">${o.secondary?"Remplacer":"Ajouter"}</button>${o.secondary?'<button type="button" class="btn r" id="sdel">Retirer</button>':""}</div></form>`:'<p class="small">Seul l\'administrateur général peut modifier le second administrateur.</p>'}</div>
+   ${sup?`<form id="sf" class="f2"><label>Identifiant<input id="su" required></label><label>Mot de passe à lui donner<input id="sp" type="password" minlength="10" required autocomplete="new-password"></label><label>E-mail (facultatif)<input id="sm" type="email"></label><div class="row" style="align-self:end"><button class="btn">${o.secondary?"Remplacer":"Ajouter"}</button>${o.secondary?'<button type="button" class="btn r" id="sdel">Retirer</button>':""}</div></form>`:'<p class="small">Seul l\'administrateur général peut modifier le second administrateur.</p>'}</div>`}
   <div class="card" style="margin-top:12px"><h3>Mon mot de passe</h3><form id="pf" class="f2"><label>Mot de passe actuel<input id="p0" type="password" required autocomplete="current-password"></label><label>Nouveau (10 caractères min.)<input id="p1" type="password" minlength="10" required autocomplete="new-password"></label><div style="align-self:end"><button class="btn">Changer</button></div></form></div>`;
   if(sup){$("sf").onsubmit=async e=>{e.preventDefault();try{await post("admin/secondary",{username:$("su").value,password:$("sp").value,email:$("sm").value});toast("Second administrateur enregistré");show("admins")}catch(err){toast(err.message)}};
     const d=$("sdel");if(d)d.onclick=async()=>{try{await api("admin/secondary",{method:"DELETE"});toast("Retiré");show("admins")}catch(err){toast(err.message)}}}
   $("pf").onsubmit=async e=>{e.preventDefault();try{await post("admin/password",{current:$("p0").value,password:$("p1").value});toast("Mot de passe changé");e.target.reset()}catch(err){toast(err.message)}};
 };
 
+V.team=async()=>{
+  const {members,labels}=await api("admin/staff");
+  const box=(p,sel,id)=>`<div class="perm">${Object.entries(labels).map(([k,l])=>`<label><input type="checkbox" value="${k}" ${sel.includes(k)?"checked":""} data-pm="${id}">${esc(l)}</label>`).join("")}</div>`;
+  $("main").innerHTML=`<h2>Équipe</h2><p class="small">Ajoutez des personnes pour chaque gestion administrative, ou gérez tout seul. Chaque membre ne voit et ne modifie que ses domaines ; tout est noté dans le journal. Le serveur vérifie les droits à chaque action.</p>
+  <div class="card"><h3>Ajouter un membre</h3><form id="nf" class="f2" style="margin-top:8px"><label>Nom<input id="nn" placeholder="Ex. Aya Koné"></label><label>Identifiant de connexion<input id="nu" required placeholder="aya.paiements"></label><label>Mot de passe à lui donner<input id="np" type="password" minlength="10" required autocomplete="new-password"></label><label>E-mail (facultatif)<input id="ne" type="email"></label></form>
+   <p class="small" style="margin:10px 0 6px">Domaines confiés</p>${box("",[],"new")}<div class="row" style="margin-top:10px"><button class="btn" id="nadd">Ajouter</button></div></div>
+  ${members.map(m=>`<div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between"><div><h3>${esc(m.name||m.username)}</h3><span class="small">${esc(m.username)} · vu ${dt(m.last_active_at)} · ${m.active?"actif":"désactivé"}</span></div>
+   <div class="row"><button class="btn sm ghost" data-tg="${m.id}" data-on="${m.active?1:0}">${m.active?"Désactiver":"Réactiver"}</button><button class="btn sm r" data-del="${m.id}">Supprimer</button></div></div>
+   <div style="margin-top:10px">${box("",m.permissions||[],m.id)}</div><div class="row" style="margin-top:8px"><input type="password" minlength="10" placeholder="Nouveau mot de passe (facultatif)" data-pw="${m.id}" style="max-width:300px" autocomplete="new-password"><button class="btn sm" data-save="${m.id}">Enregistrer</button></div></div>`).join("")||'<p class="small" style="margin-top:12px">Aucun membre pour l\'instant : vous gérez tout seul.</p>'}`;
+  const permsFor=id=>[...document.querySelectorAll(`[data-pm="${id}"]:checked`)].map(i=>i.value);
+  $("nadd").onclick=async()=>{try{await post("admin/staff",{username:$("nu").value,name:$("nn").value,email:$("ne").value,password:$("np").value,permissions:permsFor("new")});toast("Membre ajouté");show("team")}catch(e){toast(e.message)}};
+  $("main").onclick=async e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;const m=members.find(x=>x.id===(d.save||d.tg||d.del));if(!m)return;
+    try{
+      if(d.save){await post("admin/staff",{id:m.id,name:m.name,email:m.email,active:m.active,permissions:permsFor(m.id),password:document.querySelector(`[data-pw="${m.id}"]`).value||undefined});toast("Enregistré")}
+      if(d.tg){await post("admin/staff",{id:m.id,name:m.name,email:m.email,permissions:m.permissions,active:d.on!=="1"});toast(d.on==="1"?"Membre désactivé":"Membre réactivé");show("team")}
+      if(d.del){if(b.dataset.ok!=="1"){b.dataset.ok="1";b.textContent="Confirmer la suppression";return}await api("admin/staff?id="+encodeURIComponent(m.id),{method:"DELETE"});toast("Membre supprimé");show("team")}
+    }catch(err){toast(err.message)}};
+};
 V.events=async()=>{
   const rows=await api("admin/events");
   $("main").innerHTML=`<h2>Activité des utilisateurs</h2><p class="small">Ouvertures, commandes et autres actions, y compris celles faites hors ligne et envoyées au retour du réseau.</p><div class="scroll card"><table><thead><tr><th>Date</th><th>Utilisateur</th><th>Action</th><th>Détails</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="small">${dt(r.at)}</td><td class="small">${esc(String(r.user_id).slice(0,8))}</td><td>${esc(r.type)}</td><td class="small"><code>${esc(r.data?JSON.stringify(r.data):"")}</code></td></tr>`).join("")||`<tr><td colspan="4" class="small">Aucune activité pour l'instant.</td></tr>`}</tbody></table></div>`;

@@ -1,0 +1,17 @@
+{
+  "name": "Djassa Admin — administration de Djassa Live",
+  "short_name": "Djassa Admin",
+  "description": "Console d'administration de Djassa Live, connectée en permanence : utilisateurs, paiements, thèmes, mises à jour, équipe.",
+  "lang": "fr",
+  "id": "/admin.html",
+  "start_url": "./admin.html",
+  "scope": "./admin.html",
+  "display": "standalone",
+  "background_color": "#1d140c",
+  "theme_color": "#1d140c",
+  "icons": [
+    { "src": "icons/admin-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/admin-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/admin-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
